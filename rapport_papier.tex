@@ -1,0 +1,456 @@
+\documentclass[3p,twocolumn]{elsarticle}
+
+% ──────────────────────── ENCODAGE / LANGUE ──────────────────────
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[french]{babel}
+
+% ──────────────────────── MATHÉMATIQUES ──────────────────────────
+\usepackage{amsmath}
+\usepackage{amssymb}
+
+% ──────────────────────── GRAPHIQUES / TABLEAUX ──────────────────
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{caption}
+\captionsetup{font=small, labelfont=bf}
+
+% ──────────────────────── LIENS CLIQUABLES ───────────────────────
+\usepackage[colorlinks=true, citecolor=blue, linkcolor=blue, urlcolor=blue,
+breaklinks=true]{hyperref}
+\usepackage{fontawesome5}
+
+% En-tête de page (remplace le nom de revue par le cadre du projet)
+\journal{Rapport de projet --- Master 2 MCS --- UNCHK}
+
+\begin{document}
+
+	\begin{frontmatter}
+
+		\title{\includegraphics[height=18mm]{figures/Logo_UNCHK.png}\\[3mm]
+		Dette extérieure et croissance dans l'UEMOA~: une analyse par
+		données de panel (2000--2023)}
+
+		\author{Yaya Touré}
+		\ead{yaya.toure@unchk.edu.sn}
+		\address{Université Numérique Cheikh Hamidou Kane, Master 2
+		Modélisation et Calcul Scientifique, Sénégal \\[2mm]
+		{\normalfont\small
+		\faLinkedin~\href{https://www.linkedin.com/in/yaya-toure-8251a4280/}{linkedin.com/in/yaya-toure-8251a4280}
+		\quad
+		\faGithub~\href{https://github.com/CodingYayaToure}{github.com/CodingYayaToure}
+		}\\[2mm]
+		{\normalfont\footnotesize\itshape
+		Rapport soumis dans le cadre du cours d'économétrie appliquée~;
+		contact enseignant~: faye.mbaye@esp.sn}}
+
+		\begin{abstract}
+			Depuis la révélation, en février 2025, d'une dette publique
+			sénégalaise largement sous-estimée par l'ancienne administration,
+			la question de la soutenabilité de la dette occupe le débat
+			économique national. Ce travail évalue, par une approche
+			économétrique, si la dette extérieure a effectivement pesé sur la
+			croissance économique dans la zone monétaire à laquelle appartient
+			le Sénégal, l'Union économique et monétaire ouest-africaine
+			(UEMOA). Un panel de sept pays (Bénin, Burkina Faso, Côte
+			d'Ivoire, Guinée-Bissau, Mali, Niger, Sénégal) sur la période
+			2000--2023 est construit à partir de données réelles de la
+			Banque mondiale, soit 168 observations. Une régression à effets
+			fixes pays, complétée par des écarts-types clusterisés par pays
+			et par un test de poolabilité, est appliquée à ces données. Les
+			résultats montrent qu'une régression naïve sur les données
+			empilées suggère un effet négatif et significatif de la dette sur
+			la croissance, mais que cet effet perd sa significativité
+			statistique dès que la structure de panel est correctement prise
+			en compte. Le Sénégal termine néanmoins la période comme le pays
+			le plus endetté (extérieurement) de l'échantillon, ce qui
+			confirme, sans en établir la causalité directe, la fragilité
+			budgétaire dont la crise de 2025 est la manifestation la plus
+			visible.
+		\end{abstract}
+
+		\begin{keyword}
+			économétrie \sep données de panel \sep effets fixes \sep dette
+			publique \sep croissance économique \sep UEMOA \sep Sénégal
+		\end{keyword}
+
+	\end{frontmatter}
+
+	%══════════════════════════════════════════════════════════════
+	\section{Introduction}
+	\label{sec:intro}
+
+	Depuis février 2025, le Sénégal traverse une crise des finances
+	publiques majeure. Un audit de l'Inspection générale des finances a
+	révélé une dette publique très supérieure à ce qui avait été
+	officiellement déclaré, portant le ratio dette sur PIB du secteur
+	public et parapublic à 132\,\% fin 2024. Le Fonds monétaire
+	international a suspendu son programme de financement, l'agence
+	Moody's a dégradé la note souveraine du pays, et le service de la
+	dette absorbe désormais une part croissante du budget de l'État
+	\cite{fmi2025}.
+
+	Ce travail part d'une question simple~: la dette a-t-elle réellement
+	pesé sur la croissance économique, et pas seulement au Sénégal, mais
+	dans l'ensemble de la zone monétaire à laquelle il appartient~? Le
+	Sénégal n'est en effet pas un cas isolé~: il partage sa monnaie, le
+	franc CFA, sa banque centrale, la BCEAO, et ses critères de
+	convergence budgétaire avec sept autres pays de l'Union économique et
+	monétaire ouest-africaine (UEMOA). Étudier la dette sénégalaise seule
+	ne laisse qu'une dizaine d'années de données comparables~; étudier la
+	région dans son ensemble permet de multiplier les observations tout
+	en gardant un cadre institutionnel commun.
+
+	\begin{figure}[t]
+		\centering
+		\includegraphics[width=\linewidth]{figures/schema_uemoa.png}
+		\caption{Les huit pays de l'UEMOA, zone monétaire commune ayant le
+		franc CFA pour monnaie et la BCEAO pour banque centrale.}
+		\label{fig:uemoa}
+	\end{figure}
+
+	%══════════════════════════════════════════════════════════════
+	\section{Choix du modèle économétrique}
+	\label{sec:modele}
+
+	Le modèle retenu est la régression sur données de panel à effets
+	fixes (moindres carrés ordinaires appliqués à un panel pays par
+	années, estimateur \textit{within}, ou LSDV), avec écarts-types
+	robustes clusterisés par pays.
+
+	\subsection{Pourquoi des données de panel}
+
+	Une régression simple sur les seules données sénégalaises ne dispose
+	que d'une dizaine d'observations annuelles exploitables, ce qui
+	limite fortement la puissance statistique des tests. En combinant les
+	sept pays de l'UEMOA disposant de séries complètes sur 2000--2023
+	(Bénin, Burkina Faso, Côte d'Ivoire, Guinée-Bissau, Mali, Niger,
+	Sénégal), on obtient un panel de 168 observations, nettement plus
+	robuste. Le Togo a été exclu de l'échantillon, sa série de croissance
+	annuelle étant incomplète sur la source utilisée.
+
+	\subsection{Pourquoi des effets fixes}
+
+	Une régression par moindres carrés ordinaires poolée, qui empile
+	toutes les observations sans distinguer les pays, risque de confondre
+	l'effet de la dette sur la croissance avec des différences
+	structurelles entre pays qui n'ont rien à voir avec la dette (qualité
+	des institutions, enclavement géographique, stabilité politique). Le
+	modèle à effets fixes pays retire cette hétérogénéité non observée en
+	ne conservant que la variation au sein de chaque pays dans le temps.
+
+	Le choix entre effets fixes et effets aléatoires n'est pas neutre~:
+	les effets aléatoires supposent que les caractéristiques non
+	observées des pays sont indépendantes de la dette, hypothèse peu
+	défendable ici. Les effets fixes sont donc retenus par défaut, et un
+	test de poolabilité vérifie empiriquement si ce choix est justifié par
+	les données.
+
+	Un dernier point de méthode mérite d'être signalé~: les erreurs d'un
+	même pays sont probablement corrélées d'une année sur l'autre.
+	Ignorer ce problème, ce que fait une régression par moindres carrés
+	ordinaires standard, tend à sous-estimer les écarts-types et à
+	sur-déclarer la significativité des résultats \cite{bertrand2004}. Des
+	écarts-types clusterisés par pays sont donc calculés en complément.
+
+	%══════════════════════════════════════════════════════════════
+	\section{Fonctionnement du modèle}
+	\label{sec:fonctionnement}
+
+	\subsection{Spécification}
+
+	Le modèle à effets fixes pays s'écrit~:
+	\begin{equation}
+		\text{croissance}_{it} = \alpha_i + \beta \cdot \text{dette}_{it} + \varepsilon_{it}
+		\label{eq:fe}
+	\end{equation}
+	où $i$ indexe le pays, $t$ l'année, $\alpha_i$ est un effet fixe
+	propre à chaque pays et $\beta$ mesure l'effet moyen, au sein d'un
+	même pays, d'une hausse de la dette sur la croissance. Une extension
+	ajoute des effets fixes années $\gamma_t$ pour capturer les chocs
+	communs à tous les pays une année donnée, comme le choc Covid-19 en
+	2020 ou les cycles des cours des matières premières~:
+	\begin{equation}
+		\text{croissance}_{it} = \alpha_i + \gamma_t + \beta \cdot \text{dette}_{it} + \varepsilon_{it}
+		\label{eq:fe2}
+	\end{equation}
+
+	\subsection{Estimation}
+
+	Les effets fixes sont estimés par la méthode LSDV
+	(\textit{Least Squares Dummy Variables})~: on ajoute une variable
+	indicatrice par pays, et par année pour le modèle étendu, dans une
+	régression MCO classique. Cette méthode est strictement équivalente à
+	la transformation \textit{within}, qui consiste à retrancher à chaque
+	variable sa moyenne par pays, mais plus simple à mettre en \oe uvre
+	avec le logiciel R.
+
+	\subsection{Écarts-types robustes clusterisés}
+
+	Les hypothèses de Gauss-Markov (linéarité, exogénéité, absence de
+	colinéarité parfaite) s'appliquent comme pour une régression simple,
+	mais l'hypothèse d'homoscédasticité et d'indépendance des erreurs est
+	particulièrement fragile en panel. Les écarts-types clusterisés par
+	pays sont calculés selon la formule sandwich~:
+	\begin{equation}
+		\widehat{V}_{\text{cluster}} = (X'X)^{-1} \left(\sum_{g=1}^{G} X_g' \hat u_g \hat u_g' X_g \right) (X'X)^{-1}
+		\label{eq:cluster}
+	\end{equation}
+	où $g$ indexe les sept clusters, un par pays. Cette correction est
+	implémentée directement en R, par calcul matriciel, sans recourir à
+	un package externe.
+
+	%══════════════════════════════════════════════════════════════
+	\section{Données réelles utilisées}
+	\label{sec:donnees}
+
+	\subsection{Sources}
+
+	\begin{table*}[t]
+		\centering
+		\small
+		\caption{Sources des variables du panel}
+		\label{tab:sources}
+		\begin{tabularx}{\linewidth}{@{}l X l@{}}
+			\toprule
+			\textbf{Variable} & \textbf{Définition} & \textbf{Source} \\
+			\midrule
+			Croissance du PIB & PIB réel, variation annuelle (\%) & Banque mondiale, \textit{World Development Indicators} (NY.GDP.MKTP.KD.ZG) \\
+			Dette extérieure & Dette extérieure totale, \% du revenu national brut & Banque mondiale, \textit{International Debt Statistics} (DT.DOD.DECT.GN.ZS) \\
+			\bottomrule
+		\end{tabularx}
+	\end{table*}
+
+	Les deux séries sont republiées sans modification par la plateforme
+	Our World in Data à partir des bases de la Banque mondiale
+	\cite{wdi,ids}. Le panel final compte 168 observations, sept pays sur
+	vingt-quatre ans, sans donnée manquante.
+
+	\textbf{Précision sur la variable de dette.} La dette extérieure (\%
+	du revenu national brut) mesure la dette due à des créanciers
+	non-résidents. Ce n'est pas le même agrégat que les 132\,\% du PIB
+	mis en avant dans la presse sénégalaise depuis 2025, qui désignent la
+	dette publique totale, intérieure et extérieure, du secteur public et
+	parapublic. La dette extérieure a été retenue parce que c'est la
+	seule mesure disponible de façon homogène, sans rupture
+	méthodologique, sur les sept pays et vingt-quatre ans du panel.
+
+	\subsection{Statistiques descriptives}
+
+	\begin{table}[t]
+		\centering
+		\small
+		\caption{Statistiques descriptives globales, panel 2000--2023}
+		\label{tab:desc}
+		\begin{tabular}{@{}lcc@{}}
+			\toprule
+			& \textbf{Croissance (\%)} & \textbf{Dette (\% RNB)} \\
+			\midrule
+			Moyenne & 4,44 & 54,16 \\
+			Écart-type & 2,86 & 41,85 \\
+			Minimum & $-5,37$ & 12,33 \\
+			Maximum & 15,38 & 251,20 \\
+			\bottomrule
+		\end{tabular}
+	\end{table}
+
+	Un point mérite d'être souligné avant même la régression~: si l'on
+	regarde la dette extérieure la plus récente (2023) plutôt que la
+	moyenne sur vingt-quatre ans, le Sénégal est le pays le plus endetté
+	du panel, avec 133,99\,\% du revenu national brut, loin devant le
+	Bénin (64,11\,\%), la Guinée-Bissau (55,15\,\%) ou la Côte d'Ivoire
+	(48,28\,\%). Cette situation résulte d'une trajectoire particulière~:
+	après un allègement de dette important au milieu des années 2000, le
+	ratio tombe de 61,7\,\% en 2000 à 16,6\,\% en 2006, la dette
+	sénégalaise est repartie à la hausse de façon quasi continue,
+	atteignant 134\,\% en 2023, une progression bien plus marquée que
+	chez ses voisins (Fig.~\ref{fig:trajectoires}).
+
+	\begin{figure*}[t]
+		\centering
+		\includegraphics[width=0.62\linewidth]{figures/fig1_nuage_panel.png}
+		\caption{Croissance du PIB et dette extérieure dans l'UEMOA, par
+		pays, 2000--2023}
+		\label{fig:nuage}
+	\end{figure*}
+
+	\begin{figure*}[t]
+		\centering
+		\includegraphics[width=0.62\linewidth]{figures/fig2_trajectoires_dette.png}
+		\caption{Trajectoires de la dette extérieure par pays, 2000--2023}
+		\label{fig:trajectoires}
+	\end{figure*}
+
+	%══════════════════════════════════════════════════════════════
+	\section{Application du modèle et résultats}
+	\label{sec:resultats}
+
+	\subsection{Comparaison des spécifications}
+
+	\begin{table*}[t]
+		\centering
+		\small
+		\caption{Comparaison des quatre spécifications, effet de la dette
+		extérieure sur la croissance}
+		\label{tab:recap}
+		\begin{tabular}{@{}lcccc@{}}
+			\toprule
+			\textbf{Modèle} & \textbf{Coefficient} & \textbf{Écart-type} & \textbf{p-value} & \textbf{$R^2$} \\
+			\midrule
+			(1) MCO poolé (sans effets fixes) & $-0,0146$ & 0,0052 (classique) & \textbf{0,0055}~** & 0,046 \\
+			(2) Effets fixes pays & $-0,0134$ & 0,0061 (classique) & 0,029~* & 0,069 \\
+			(2 bis) Effets fixes pays & $-0,0134$ & \textbf{0,0121 (clusterisée)} & \textbf{0,308} (n.s.) & 0,069 \\
+			(3) Effets fixes pays + année & $-0,0077$ & 0,0067 (classique) & 0,255 (n.s.) & 0,288 \\
+			\bottomrule
+		\end{tabular}
+	\end{table*}
+
+	La régression par moindres carrés ordinaires poolée du modèle~1
+	affiche un effet de la dette hautement significatif, avec une p-value
+	de 0,0055. Ce résultat pourrait sembler solide pris isolément. Mais
+	dès que des effets fixes pays sont introduits (modèle~2), et surtout
+	dès que des écarts-types clusterisés par pays sont appliqués
+	(modèle~2~bis), la correction statistiquement appropriée pour ce type
+	de données, la significativité s'effondre, la p-value passant à
+	0,308. Le modèle à double effets fixes (modèle~3), qui contrôle en
+	plus les chocs communs à toute la région une année donnée, confirme
+	cette absence de relation robuste.
+
+	Autrement dit, la corrélation négative apparente entre dette et
+	croissance dans les données brutes reflète en bonne partie des
+	différences structurelles entre pays et des chocs communs, tels que
+	le Covid-19 ou les cycles des cours des matières premières, plutôt
+	qu'un effet causal direct et systématique de l'endettement sur la
+	croissance à l'échelle de l'UEMOA sur cette période.
+
+	Un second résultat mérite d'être noté. Le test F comparant les
+	modèles~2 et~3 montre que les effets fixes années sont, eux,
+	conjointement très significatifs, avec une p-value de 0,018, alors
+	que le test de poolabilité, qui compare les modèles~1 et~2, ne
+	rejette pas l'absence d'effets fixes pays, avec une p-value de 0,676.
+	Ce qui explique le mieux les variations de croissance d'une année sur
+	l'autre, dans cet échantillon, ce sont donc des chocs communs à toute
+	la région plutôt que des différences structurelles entre pays.
+
+	\subsection{Diagnostics du modèle retenu}
+
+	\begin{table}[t]
+		\centering
+		\footnotesize
+		\caption{Diagnostics du modèle à effets fixes pays}
+		\label{tab:diag}
+		\begin{tabularx}{\linewidth}{@{}l l X@{}}
+			\toprule
+			\textbf{Test} & \textbf{Résultat} & \textbf{Conclusion} \\
+			\midrule
+			Durbin-Watson & 2,00 & Pas d'autocorrélation préoccupante \\
+			Breusch-Pagan & p = 0,548 & Homoscédasticité non rejetée \\
+			Shapiro-Wilk & p = 0,003 & Normalité rejetée \\
+			\bottomrule
+		\end{tabularx}
+	\end{table}
+
+	Le rejet de la normalité des résidus n'est pas surprenant avec 168
+	observations couvrant des pays très hétérogènes (le Mali affiche une
+	croissance de 15,4\,\% en 2001, la Côte d'Ivoire de $-5,4$\,\% en
+	2011). Avec un échantillon de cette taille, le théorème central
+	limite offre une garantie raisonnable pour l'inférence sur les
+	coefficients malgré cet écart à la normalité stricte.
+
+	\begin{figure*}[t]
+		\centering
+		\includegraphics[width=0.75\linewidth]{figures/fig3_diagnostics.png}
+		\caption{Diagnostics des résidus, modèle à effets fixes pays}
+		\label{fig:diagnostics}
+	\end{figure*}
+
+	%══════════════════════════════════════════════════════════════
+	\section{Discussion et limites}
+	\label{sec:discussion}
+
+	\textbf{Corrélation et causalité.} Comme pour toute étude portant sur
+	la relation entre dette et croissance, le sens de la causalité reste
+	ambigu~: une croissance faible peut mécaniquement faire monter le
+	ratio dette sur revenu national brut par un effet dénominateur, sans
+	que la dette en soit la cause initiale.
+
+	\textbf{Nombre de clusters limité.} Les écarts-types clusterisés par
+	pays reposent sur une approximation asymptotique qui devient peu
+	fiable lorsque le nombre de clusters est faible, la règle usuelle
+	étant d'au moins trente à cinquante clusters. Avec seulement sept
+	pays, les p-values clusterisées rapportées ici doivent être
+	interprétées avec prudence, ce qui constitue une limite reconnue de
+	ce travail plutôt qu'un défaut caché. Une extension naturelle serait
+	de recourir à un bootstrap par grappes (\textit{wild cluster
+	bootstrap}), plus robuste à petit nombre de clusters.
+
+	\textbf{Dette extérieure et dette publique totale.} Comme indiqué en
+	section~\ref{sec:donnees}, la variable utilisée ne couvre pas la
+	dette intérieure, qui constitue une part croissante et importante de
+	l'endettement sénégalais récent.
+
+	\textbf{Rupture liée à la révision de 2024--2025.} Les chiffres les
+	plus récents, la dette sénégalaise réévaluée à 132\,\% du PIB après
+	la découverte de passifs cachés, ne sont pas inclus dans le panel,
+	qui s'arrête en 2023 sur une base méthodologique homogène
+	\cite{fmi2025}.
+
+	%══════════════════════════════════════════════════════════════
+	\section{Conclusion}
+	\label{sec:conclusion}
+
+	Sur un panel de 168 observations couvrant sept pays de l'UEMOA entre
+	2000 et 2023, une régression par moindres carrés ordinaires poolée
+	suggère un effet négatif et statistiquement significatif de la dette
+	extérieure sur la croissance. Ce résultat ne résiste toutefois pas à
+	un traitement économétrique plus rigoureux~: une fois les effets
+	fixes pays et les écarts-types clusterisés introduits, l'effet perd
+	sa significativité statistique, tandis que les chocs communs à la
+	région, captés par les effets fixes années, s'avèrent, eux,
+	robustement importants.
+
+	Ce résultat n'invalide pas les inquiétudes actuelles sur la
+	soutenabilité de la dette sénégalaise. Le pays affiche justement, en
+	fin de période, le niveau de dette extérieure le plus élevé du panel,
+	après une remontée continue depuis l'allègement de dette du milieu
+	des années 2000. Il invite plutôt à la prudence méthodologique~: une
+	corrélation brute entre dette et croissance, aussi frappante soit-elle
+	dans les données empilées, ne suffit pas à établir un effet causal
+	systématique une fois que la structure de panel des données est
+	correctement prise en compte.
+
+	%══════════════════════════════════════════════════════════════
+	\begin{thebibliography}{9}
+
+		\bibitem{bertrand2004}
+		M.~Bertrand, E.~Duflo, S.~Mullainathan,
+		How much should we trust differences-in-differences estimates?,
+		Quarterly Journal of Economics 119~(1) (2004) 249--275.
+		\url{https://doi.org/10.1162/003355304772839588}
+
+		\bibitem{reinhart2010}
+		C.~M.~Reinhart, K.~S.~Rogoff,
+		Growth in a time of debt,
+		American Economic Review 100~(2) (2010) 573--578.
+		\url{https://doi.org/10.1257/aer.100.2.573}
+
+		\bibitem{wdi}
+		Banque mondiale, World Development Indicators, indicateur
+		NY.GDP.MKTP.KD.ZG (croissance du PIB).
+		\url{https://data.worldbank.org/indicator/NY.GDP.MKTP.KD.ZG}
+
+		\bibitem{ids}
+		Banque mondiale, International Debt Statistics, indicateur
+		DT.DOD.DECT.GN.ZS (dette extérieure).
+		\url{https://data.worldbank.org/indicator/DT.DOD.DECT.GN.ZS}
+
+		\bibitem{fmi2025}
+		Fonds monétaire international, IMF Staff Concludes Visit to
+		Senegal, communiqué de mission, 6 novembre 2025.
+		\url{https://www.imf.org/en/news/articles/2025/11/06/pr-25360-senegal-imf-concludes-visit}
+
+	\end{thebibliography}
+
+\end{document}

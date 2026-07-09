@@ -1,0 +1,360 @@
+---
+title: "Dette exterieure et croissance dans l'UEMOA - code R"
+author: "Yaya Toure"
+date: "9 juillet 2026"
+output: pdf_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, warning = FALSE, message = FALSE,
+                       fig.align = "center")
+if (!dir.exists("figures")) dir.create("figures")
+
+library(ggplot2)
+library(ggrepel)
+library(patchwork)
+
+# Palette : le Senegal (pays au coeur de l'etude) ressort en orange
+# (couleur UNCHK), les six autres pays en teintes sobres et distinctes.
+palette_pays <- c(
+  "Senegal"      = "#DF8021",
+  "Benin"        = "#264653",
+  "BurkinaFaso"  = "#2A9D8F",
+  "CoteIvoire"   = "#457B9D",
+  "GuineeBissau" = "#8AB17D",
+  "Mali"         = "#E9C46A",
+  "Niger"        = "#6D597A"
+)
+
+# Theme graphique commun, style publication scientifique
+theme_uemoa <- function(base_size = 12) {
+  theme_minimal(base_size = base_size, base_family = "sans") +
+    theme(
+      plot.title = element_text(face = "bold", size = rel(1.2), margin = margin(b = 3)),
+      plot.subtitle = element_text(color = "grey35", size = rel(0.88), margin = margin(b = 10)),
+      panel.grid.minor = element_blank(),
+      panel.grid.major = element_line(color = "grey91", linewidth = 0.35),
+      axis.title = element_text(face = "bold", size = rel(0.85)),
+      axis.text = element_text(color = "grey25", size = rel(0.8)),
+      legend.title = element_blank(),
+      legend.text = element_text(size = rel(0.75)),
+      plot.caption = element_text(color = "grey55", size = rel(0.65), hjust = 0, margin = margin(t = 8)),
+      plot.background = element_rect(fill = "white", color = NA),
+      plot.margin = margin(10, 14, 8, 8)
+    )
+}
+```
+
+# Introduction
+
+*Note : ce script sauvegarde chaque figure statique en PNG haute resolution (320 dpi) dans le dossier `figures/`, avec `ggplot2` (theme et palette de publication scientifique, definis ci-dessus). Ce sont ces memes fichiers qui sont utilises dans le rapport final en LaTeX. Les versions animees (GIF) de ces figures sont generees par un script separe, `generate_animations.R` (utilise `gganimate`), fourni avec ce depot : la generation d'animations est plus lourde et n'est donc pas relancee a chaque knit de ce document. Voir le README du depot pour le detail des deux scripts.*
+
+Depuis février 2025, le Sénégal traverse une crise des finances publiques majeure : un audit de l'Inspection générale des finances a révélé une dette publique très supérieure à ce qui avait été officiellement déclaré, portant le ratio dette/PIB du secteur public et parapublic à 132 % fin 2024. Le FMI a suspendu son programme de financement, Moody's a dégradé la note souveraine du pays, et le service de la dette absorbe désormais une part croissante du budget de l'État.
+
+Ce projet part d'une question simple : **la dette a-t-elle réellement pesé sur la croissance économique**, et pas seulement au Sénégal, mais dans l'ensemble de la zone monétaire à laquelle il appartient ? Le Sénégal n'est en effet pas un cas isolé : il partage sa monnaie (le franc CFA), sa banque centrale (la BCEAO) et ses critères de convergence budgétaire avec sept autres pays de l'Union économique et monétaire ouest-africaine (UEMOA). Étudier la dette sénégalaise seule ne laisse qu'une dizaine d'années de données comparables ; étudier la région dans son ensemble permet de multiplier les observations tout en gardant un cadre institutionnel commun.
+
+# 1. Choix du modèle économétrique
+
+Le modèle retenu est la **régression sur données de panel à effets fixes** (MCO appliqué à un panel pays x années, estimateur *within* / LSDV), avec écarts-types robustes clusterisés par pays.
+
+## 1.1 Pourquoi des données de panel plutôt qu'une série temporelle unique
+
+Une régression simple sur les seules données sénégalaises ne dispose que d'une dizaine d'observations annuelles exploitables, ce qui limite fortement la puissance statistique des tests. En combinant les 7 pays de l'UEMOA disposant de séries complètes sur 2000-2023 (Bénin, Burkina Faso, Côte d'Ivoire, Guinée-Bissau, Mali, Niger, Sénégal), on obtient un panel de **168 observations**, nettement plus robuste. Le Togo est exclu, sa série de croissance étant incomplète sur la source utilisée.
+
+## 1.2 Pourquoi des effets fixes plutôt qu'une régression MCO simple sur les données empilées
+
+Une régression MCO « poolée » (qui empile toutes les observations sans distinguer les pays) risque de confondre l'effet de la dette sur la croissance avec des différences structurelles entre pays qui n'ont rien à voir avec la dette (qualité des institutions, enclavement géographique, stabilité politique). Le modèle à effets fixes pays retire cette hétérogénéité non observée en ne conservant que la variation *au sein de chaque pays* dans le temps.
+
+Le choix entre effets fixes et effets aléatoires n'est pas neutre : les effets aléatoires supposent que les caractéristiques non observées des pays sont indépendantes de la dette, une hypothèse peu défendable ici. Les effets fixes sont donc retenus par défaut, et un test de poolabilité vérifie empiriquement si ce choix est justifié.
+
+Dernier point de méthode : les erreurs d'un même pays sont probablement corrélées d'une année sur l'autre. Ignorer ce problème tend à sous-estimer les écarts-types et à sur-déclarer la significativité des résultats (Bertrand, Duflo et Mullainathan, 2004). Des écarts-types clusterisés par pays sont donc calculés en complément.
+
+# 2. Fonctionnement du modèle
+
+## 2.1 Spécification
+
+Le modèle à effets fixes pays s'écrit :
+
+$$\text{croissance}_{it} = \alpha_i + \beta \cdot \text{dette}_{it} + \varepsilon_{it}$$
+
+où $i$ indexe le pays, $t$ l'année, $\alpha_i$ est un effet fixe propre à chaque pays, et $\beta$ mesure l'effet moyen, *au sein d'un même pays*, d'une hausse de la dette sur la croissance. Une extension ajoute des effets fixes années $\gamma_t$ pour capturer les chocs communs à tous les pays (Covid-19 en 2020, cycle des matières premières, etc.) :
+
+$$\text{croissance}_{it} = \alpha_i + \gamma_t + \beta \cdot \text{dette}_{it} + \varepsilon_{it}$$
+
+## 2.2 Estimation
+
+Les effets fixes sont estimés par la méthode LSDV (*Least Squares Dummy Variables*) : on ajoute une variable indicatrice par pays (et par année pour le modèle étendu) dans une régression MCO classique, strictement équivalent à la transformation *within*, plus simple à mettre en œuvre en R.
+
+## 2.3 Écarts-types robustes clusterisés
+
+$$\widehat{V}_{cluster} = (X'X)^{-1} \left(\sum_{g=1}^{G} X_g' \hat u_g \hat u_g' X_g \right) (X'X)^{-1}$$
+
+où $g$ indexe les 7 clusters (pays). Implémentée directement en R ci-dessous, sans package externe.
+
+# 3. Données réelles utilisées
+
+## 3.1 Sources
+
+| Variable | Définition | Source |
+|---|---|---|
+| Croissance du PIB | PIB réel, variation annuelle (%) | Banque mondiale, *WDI* (`NY.GDP.MKTP.KD.ZG`) |
+| Dette extérieure | Dette extérieure totale, % du RNB | Banque mondiale, *International Debt Statistics* (`DT.DOD.DECT.GN.ZS`) |
+
+Les deux séries sont republiées sans modification par Our World in Data à partir des bases de la Banque mondiale.
+
+**Précision sur la variable de dette.** La dette extérieure (% du RNB) mesure la dette due à des créanciers non-résidents. Ce n'est pas le même agrégat que les « 132 % du PIB » de la presse sénégalaise, qui désigne la dette publique totale (intérieure + extérieure). La dette extérieure a été retenue car c'est la seule mesure homogène et sans rupture méthodologique disponible sur les 7 pays et 24 ans du panel.
+
+## 3.2 Chargement et statistiques descriptives
+
+```{r import}
+panel <- read.csv("panel_uemoa.csv")
+panel$pays <- factor(panel$pays)
+panel$annee_f <- factor(panel$annee)
+cat("Dimensions du panel :", nrow(panel), "observations x", ncol(panel), "variables\n")
+cat("Pays :", paste(levels(panel$pays), collapse = ", "), "\n")
+cat("Periode :", min(panel$annee), "-", max(panel$annee), "\n")
+```
+
+```{r descriptives}
+summary(panel[, c("croissance_pib", "dette_ext_gni")])
+cat("Ecart-type croissance :", round(sd(panel$croissance_pib), 2), "\n")
+cat("Ecart-type dette      :", round(sd(panel$dette_ext_gni), 2), "\n")
+cat("Correlation globale (pooled) :", round(cor(panel$croissance_pib, panel$dette_ext_gni), 3), "\n")
+```
+
+```{r moyennes_pays}
+agg <- aggregate(cbind(croissance_pib, dette_ext_gni) ~ pays, data = panel, FUN = mean)
+names(agg) <- c("Pays", "Croissance moyenne (%)", "Dette ext. moyenne (% RNB)")
+knitr::kable(agg, digits = 2, caption = "Moyennes par pays, 2000-2023")
+```
+
+```{r dette_2023}
+dette_2023 <- panel[panel$annee == 2023, c("pays", "dette_ext_gni")]
+dette_2023 <- dette_2023[order(-dette_2023$dette_ext_gni), ]
+knitr::kable(dette_2023, digits = 2, row.names = FALSE,
+             caption = "Dette exterieure en 2023, du plus au moins endette")
+```
+
+Le Sénégal est, en 2023, le pays le plus endetté (extérieurement) du panel, largement devant ses voisins. C'est le résultat d'une trajectoire particulière : après un allègement de dette important au milieu des années 2000 (le ratio tombe de 61,7 % en 2000 à 16,6 % en 2006, dans le cadre des initiatives internationales d'allègement de la dette des pays pauvres très endettés), la dette sénégalaise est repartie à la hausse de façon quasi continue.
+
+```{r fig1, fig.cap="Croissance et dette exterieure dans l'UEMOA, par pays"}
+p1 <- ggplot(panel, aes(dette_ext_gni, croissance_pib)) +
+  geom_smooth(method = "lm", se = TRUE, color = "grey25", fill = "grey70",
+              alpha = 0.22, linewidth = 0.9, linetype = "42") +
+  geom_point(aes(color = pays), size = 2.6, alpha = 0.88) +
+  scale_color_manual(values = palette_pays) +
+  labs(
+    title = "Croissance et dette extérieure dans l'UEMOA",
+    subtitle = "7 pays de l'UEMOA · 2000-2023 · n = 168 observations",
+    x = "Dette extérieure (% du RNB)", y = "Croissance du PIB réel (%)",
+    caption = "Source : Banque mondiale (WDI ; IDS), via Our World in Data"
+  ) +
+  theme_uemoa()
+
+ggsave("figures/fig1_nuage_panel.png", p1, width = 7.5, height = 5.2, dpi = 320, bg = "white")
+knitr::include_graphics("figures/fig1_nuage_panel.png")
+```
+
+```{r fig2_trajectoires, fig.cap="Trajectoires de la dette exterieure par pays"}
+labels_fin <- panel[panel$annee == max(panel$annee), ]
+
+p2 <- ggplot(panel, aes(annee, dette_ext_gni, color = pays, group = pays)) +
+  geom_line(linewidth = 1.05) +
+  geom_point(data = labels_fin, size = 2.2) +
+  ggrepel::geom_text_repel(
+    data = labels_fin, aes(label = pays), hjust = 0, nudge_x = 1.2,
+    direction = "y", segment.size = 0.3, segment.color = "grey60",
+    size = 3.3, fontface = "bold", show.legend = FALSE, xlim = c(2024, NA)
+  ) +
+  scale_color_manual(values = palette_pays) +
+  scale_x_continuous(breaks = seq(2000, 2023, 5), expand = expansion(mult = c(0.02, 0.16))) +
+  guides(color = "none") +
+  labs(
+    title = "Trajectoires de la dette extérieure dans l'UEMOA",
+    subtitle = "Dette extérieure, % du revenu national brut · 2000-2023",
+    x = "Année", y = "Dette extérieure (% du RNB)",
+    caption = "Source : Banque mondiale, International Debt Statistics, via Our World in Data"
+  ) +
+  theme_uemoa()
+
+ggsave("figures/fig2_trajectoires_dette.png", p2, width = 7.5, height = 5.2, dpi = 320, bg = "white")
+knitr::include_graphics("figures/fig2_trajectoires_dette.png")
+```
+
+# 4. Application du modèle et résultats
+
+## 4.1 Modèle 1 : MCO poolé (sans effets fixes)
+
+```{r modele1}
+modele_pooled <- lm(croissance_pib ~ dette_ext_gni, data = panel)
+summary(modele_pooled)
+```
+
+## 4.2 Modèle 2 : effets fixes pays (LSDV)
+
+```{r modele2}
+modele_fe <- lm(croissance_pib ~ dette_ext_gni + pays, data = panel)
+summary(modele_fe)
+```
+
+```{r poolabilite}
+# Test F de poolabilite (H0 : pas d'effets fixes pays)
+anova(modele_pooled, modele_fe)
+```
+
+## 4.3 Modèle 3 : effets fixes pays + année
+
+```{r modele3}
+modele_fe2 <- lm(croissance_pib ~ dette_ext_gni + pays + annee_f, data = panel)
+summary(modele_fe2)$coefficients["dette_ext_gni", ]
+cat("R2 :", round(summary(modele_fe2)$r.squared, 3),
+    " | R2 ajuste :", round(summary(modele_fe2)$adj.r.squared, 3), "\n")
+```
+
+```{r test_annee}
+# Les effets fixes annee ajoutent-ils un pouvoir explicatif ?
+anova(modele_fe, modele_fe2)
+```
+
+## 4.4 Écarts-types clusterisés par pays (calculés à la main)
+
+```{r cluster_se}
+cluster_robust_se <- function(model, cluster) {
+  X <- model.matrix(model)
+  u <- residuals(model)
+  N <- nrow(X); K <- ncol(X); G <- length(unique(cluster))
+  XtX_inv <- solve(t(X) %*% X)
+  meat <- matrix(0, K, K)
+  for (g in unique(cluster)) {
+    idx <- which(cluster == g)
+    Xg <- X[idx, , drop = FALSE]; ug <- u[idx]
+    meat <- meat + t(Xg) %*% ug %*% t(ug) %*% Xg
+  }
+  correction <- (G / (G - 1)) * ((N - 1) / (N - K))
+  se_cluster <- sqrt(diag(correction * XtX_inv %*% meat %*% XtX_inv))
+  return(se_cluster)
+}
+
+se_cl_fe <- cluster_robust_se(modele_fe, panel$pays)
+coef_fe <- coef(modele_fe)
+t_cl <- coef_fe / se_cl_fe
+p_cl <- 2 * pt(-abs(t_cl), df = length(unique(panel$pays)) - 1)
+
+data.frame(
+  coefficient = coef_fe["dette_ext_gni"],
+  se_classique = summary(modele_fe)$coefficients["dette_ext_gni", "Std. Error"],
+  se_clusterisee = se_cl_fe["dette_ext_gni"],
+  t_clusterise = t_cl["dette_ext_gni"],
+  p_clusterise = p_cl["dette_ext_gni"]
+)
+```
+
+## 4.5 Tableau récapitulatif des quatre spécifications
+
+```{r tableau_recap}
+recap <- data.frame(
+  Modele = c("(1) MCO poole", "(2) Effets fixes pays", "(2bis) Effets fixes pays (SE clusterisee)", "(3) Effets fixes pays + annee"),
+  Coefficient = c(coef(modele_pooled)["dette_ext_gni"],
+                  coef(modele_fe)["dette_ext_gni"],
+                  coef(modele_fe)["dette_ext_gni"],
+                  coef(modele_fe2)["dette_ext_gni"]),
+  Ecart_type = c(summary(modele_pooled)$coefficients["dette_ext_gni","Std. Error"],
+                 summary(modele_fe)$coefficients["dette_ext_gni","Std. Error"],
+                 se_cl_fe["dette_ext_gni"],
+                 summary(modele_fe2)$coefficients["dette_ext_gni","Std. Error"]),
+  p_value = c(summary(modele_pooled)$coefficients["dette_ext_gni","Pr(>|t|)"],
+              summary(modele_fe)$coefficients["dette_ext_gni","Pr(>|t|)"],
+              p_cl["dette_ext_gni"],
+              summary(modele_fe2)$coefficients["dette_ext_gni","Pr(>|t|)"]),
+  R2 = c(summary(modele_pooled)$r.squared, summary(modele_fe)$r.squared,
+         summary(modele_fe)$r.squared, summary(modele_fe2)$r.squared)
+)
+knitr::kable(recap, digits = 4, caption = "Comparaison des specifications")
+```
+
+**Lecture du résultat principal.** La régression MCO poolée « naïve » (modèle 1) affiche un effet de la dette hautement significatif (p environ  0,005). Mais dès qu'on introduit des effets fixes pays (modèle 2) et surtout des écarts-types clusterisés par pays (modèle 2bis), la correction statistiquement appropriée pour ce type de données, la significativité s'effondre (p environ  0,31). Le modèle à double effets fixes (3) confirme cette absence de relation robuste.
+
+Autrement dit, la corrélation négative apparente entre dette et croissance dans les données brutes reflète en bonne partie des différences structurelles entre pays et des chocs communs (Covid-19, cycles de matières premières) plutôt qu'un effet causal direct et systématique de l'endettement sur la croissance à l'échelle de l'UEMOA sur cette période.
+
+Le test F comparant les modèles (2) et (3) montre que les effets fixes années sont, eux, conjointement très significatifs (p environ  0,018), alors que le test de poolabilité (modèles 1 vs 2) ne rejette pas l'absence d'effets fixes pays (p environ  0,68). Ce qui explique le mieux les variations de croissance d'une année sur l'autre, dans cet échantillon, ce sont donc des chocs communs à toute la région plutôt que des différences structurelles entre pays.
+
+## 4.6 Diagnostics du modèle retenu (effets fixes pays)
+
+```{r diagnostics}
+residus <- residuals(modele_fe)
+ajustees <- fitted(modele_fe)
+
+dw_stat <- sum(diff(residus)^2) / sum(residus^2)
+cat("Durbin-Watson (indicatif) :", round(dw_stat, 3), "\n")
+
+reg_aux <- lm(residus^2 ~ panel$dette_ext_gni)
+bp_stat <- nrow(panel) * summary(reg_aux)$r.squared
+cat("Breusch-Pagan : stat =", round(bp_stat, 3),
+    "| p-value =", round(1 - pchisq(bp_stat, df = 1), 4), "\n")
+
+sw_test <- shapiro.test(residus)
+cat("Shapiro-Wilk : W =", round(sw_test$statistic, 3),
+    "| p-value =", format.pval(sw_test$p.value, digits = 3), "\n")
+```
+
+Le rejet de la normalité des résidus n'est pas surprenant avec 168 observations couvrant des pays très hétérogènes (le Mali affiche une croissance de +15,4 % en 2001, la Côte d'Ivoire -5,4 % en 2011) ; avec un échantillon de cette taille, le théorème central limite offre une garantie raisonnable pour l'inférence malgré cet écart à la normalité stricte.
+
+```{r fig3_diagnostics, fig.cap="Diagnostics des residus (modele a effets fixes pays)", fig.width=10, fig.height=4.6}
+diag_df <- data.frame(fitted = ajustees, resid = residus, pays = panel$pays)
+
+p3a <- ggplot(diag_df, aes(fitted, resid)) +
+  geom_hline(yintercept = 0, linetype = "42", color = "grey45", linewidth = 0.7) +
+  geom_point(aes(color = pays), size = 2.2, alpha = 0.85) +
+  scale_color_manual(values = palette_pays) +
+  guides(color = "none") +
+  labs(title = "Résidus vs valeurs ajustées", x = "Valeurs ajustées", y = "Résidus") +
+  theme_uemoa()
+
+qq <- as.data.frame(qqnorm(diag_df$resid, plot.it = FALSE))
+qq_line_slope <- diff(quantile(diag_df$resid, c(.25, .75))) / diff(qnorm(c(.25, .75)))
+qq_line_intercept <- quantile(diag_df$resid, .25) - qq_line_slope * qnorm(.25)
+
+p3b <- ggplot(qq, aes(x, y)) +
+  geom_abline(slope = qq_line_slope, intercept = qq_line_intercept,
+              linetype = "42", color = "grey45", linewidth = 0.7) +
+  geom_point(color = "#036FB7", size = 2.2, alpha = 0.85) +
+  labs(title = "QQ-plot des résidus", x = "Quantiles théoriques", y = "Quantiles observés") +
+  theme_uemoa()
+
+p3 <- p3a + p3b +
+  patchwork::plot_annotation(
+    title = "Diagnostics du modèle à effets fixes pays",
+    caption = "Durbin-Watson = 2,00 · Breusch-Pagan p = 0,548 · Shapiro-Wilk p = 0,003",
+    theme = theme(plot.title = element_text(face = "bold", size = 14),
+                  plot.caption = element_text(color = "grey55", size = 8.5, hjust = 0))
+  )
+
+ggsave("figures/fig3_diagnostics.png", p3, width = 10, height = 4.6, dpi = 320, bg = "white")
+knitr::include_graphics("figures/fig3_diagnostics.png")
+```
+
+*Les versions animées de ces trois figures (GIF) sont produites par le script `generate_animations.R` fourni avec ce dépôt : révélation progressive année par année pour les figures 1 et 2 (avec la droite de régression visible dès le départ), mise en évidence tour à tour de chaque pays pour la figure 3. Voir le README du dépôt.*
+
+# 5. Discussion et limites
+
+**1. Corrélation et causalité.** Le sens de la causalité reste ambigu : une croissance faible peut mécaniquement faire monter le ratio dette/RNB (effet dénominateur), sans que la dette en soit la cause initiale.
+
+**2. Nombre de clusters limité.** Les écarts-types clusterisés par pays reposent sur une approximation asymptotique peu fiable quand le nombre de clusters est faible (règle usuelle : au moins 30 à 50). Avec seulement 7 pays, les p-values clusterisées doivent être interprétées avec prudence, limite reconnue plutôt que défaut caché. Une extension naturelle serait un bootstrap par grappes (*wild cluster bootstrap*).
+
+**3. Dette extérieure et dette publique totale.** Ce ne sont pas les mêmes agrégats. La variable utilisée ne couvre pas la dette intérieure, part croissante de l'endettement sénégalais récent.
+
+**4. Rupture liée à la révision de 2024-2025.** Les chiffres les plus récents (dette sénégalaise réévaluée à 132 % du PIB) ne sont pas inclus dans le panel, qui s'arrête en 2023 sur une base méthodologique homogène.
+
+# Conclusion
+
+Sur un panel de 168 observations couvrant 7 pays de l'UEMOA entre 2000 et 2023, une régression MCO poolée suggère un effet négatif et statistiquement significatif de la dette extérieure sur la croissance. Mais ce résultat ne résiste pas à un traitement économétrique plus rigoureux : une fois les effets fixes pays et les écarts-types clusterisés introduits, l'effet perd sa significativité statistique, tandis que les chocs communs à la région (effets fixes années) s'avèrent, eux, robustement importants.
+
+Ce résultat n'invalide pas les inquiétudes actuelles sur la soutenabilité de la dette sénégalaise : le pays affiche justement, en fin de période, le niveau de dette extérieure le plus élevé du panel. Il invite plutôt à la prudence méthodologique : une corrélation brute entre dette et croissance ne suffit pas à établir un effet causal systématique une fois qu'on tient compte correctement de la structure de panel des données.
+
+# Références
+
+- Bertrand, M., Duflo, E., & Mullainathan, S. (2004). *How Much Should We Trust Differences-in-Differences Estimates?*. Quarterly Journal of Economics, 119(1), 249-275.
+- Reinhart, C. M., & Rogoff, K. S. (2010). *Growth in a Time of Debt*. American Economic Review, 100(2), 573-578.
+- Banque mondiale, *World Development Indicators*, indicateur NY.GDP.MKTP.KD.ZG.
+- Banque mondiale, *International Debt Statistics*, indicateur DT.DOD.DECT.GN.ZS.
+- Fonds monétaire international, communiqué de mission Sénégal, novembre 2025.
