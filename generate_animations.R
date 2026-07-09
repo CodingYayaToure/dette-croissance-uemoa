@@ -57,17 +57,57 @@ theme_uemoa <- function(base_size = 12) {
 dir.create("figures_pro", showWarnings = FALSE)
 
 # ============================================================
-# Assemblage GIF : rendu frame par frame (file_renderer), puis
-# encodage avec gifski si disponible, sinon ImageMagick en repli.
+# Assemblage GIF, avec repli en cas d'echec :
+#   1) gifski (recommande : install.packages("gifski"), aucune
+#      dependance systeme, fonctionne pareil sur Windows/Mac/Linux)
+#   2) rendu manuel image par image (file_renderer) puis assemblage
+#      en ligne de commande (ImageMagick 'convert', puis gifsicle
+#      pour l'optimisation) - plus lent mais tres fiable, ne
+#      necessite que ImageMagick soit installe sur la machine
 # ============================================================
-assembler_gif <- function(anim_gg, fichier_gif, nframes, fps, width, height, res, end_pause = 0, garder_frames = FALSE) {
-  dossier <- tempfile("frames_")
-  dir.create(dossier)
+assembler_gif <- function(anim_gg, fichier_gif, nframes, fps, width, height, res, end_pause = 0) {
+
+  # Strategies 1 et 2 (renderers gganimate natifs) : nframes = nombre
+  # de frames d'animation, end_pause = frames de pause supplementaires
+  # a la fin (geres nativement par gganimate, pas de double comptage).
+
+  # --- Strategie 1 : gifski (la plus fiable, recommandee) ---
+  if (requireNamespace("gifski", quietly = TRUE)) {
+    gganimate::animate(
+      anim_gg, nframes = nframes, fps = fps, width = width, height = height, res = res,
+      end_pause = end_pause,
+      renderer = gganimate::gifski_renderer(fichier_gif, loop = TRUE)
+    )
+    if (file.exists(fichier_gif) && file.size(fichier_gif) > 0) {
+      cat("GIF cree (gifski) :", fichier_gif, "(", round(file.size(fichier_gif) / 1024), "Ko )\n")
+      return(invisible(NULL))
+    }
+    message("gifski installe mais echec du rendu, tentative avec magick...")
+  }
+
+  # --- Strategie 2 : rendu manuel image par image, puis assemblage ---
+  message("gifski non installe : rendu manuel (plus lent, mais fiable).")
+  dossier <- normalizePath(tempfile("frames_"), mustWork = FALSE)
+  dir.create(dossier, recursive = TRUE)
   gganimate::animate(
     anim_gg, nframes = nframes, fps = fps, width = width, height = height, res = res,
     renderer = gganimate::file_renderer(dir = dossier, prefix = "frame", overwrite = TRUE)
   )
   frames <- sort(list.files(dossier, pattern = "\\.png$", full.names = TRUE))
+
+  # Diagnostic explicite si aucune frame n'a ete produite, plutot que
+  # de laisser ImageMagick echouer avec un message peu comprehensible.
+  if (length(frames) == 0) {
+    stop(
+      "Aucune image n'a ete produite par gganimate::animate() dans '", dossier, "'.\n",
+      "Contenu du dossier : ", paste(list.files(dossier), collapse = ", "), "\n",
+      "Causes possibles : version de gganimate/ggplot2, permissions d'ecriture, ",
+      "ou erreur silencieuse lors du rendu d'une frame.\n",
+      "Solution recommandee : install.packages('gifski') puis relancer ce script ",
+      "(la strategie 1 ci-dessus est alors utilisee automatiquement et evite ce probleme)."
+    )
+  }
+
   if (end_pause > 0) {
     derniere <- frames[length(frames)]
     for (k in seq_len(end_pause)) {
@@ -77,21 +117,13 @@ assembler_gif <- function(anim_gg, fichier_gif, nframes, fps, width, height, res
     frames <- sort(list.files(dossier, pattern = "\\.png$", full.names = TRUE))
   }
   delai_cs <- max(1, round(100 / fps))
-  if (requireNamespace("gifski", quietly = TRUE)) {
-    gifski::gifski(frames, fichier_gif, width = width, height = height, delay = 1 / fps, loop = TRUE)
-  } else {
-    system2("convert", c("-delay", delai_cs, "-loop", "0", frames, fichier_gif))
-    # Optimisation : gifsicle est nettement plus econome en memoire
-    # qu'ImageMagick pour cette etape et donne un fichier plus leger.
-    # Installation : sudo apt-get install gifsicle
-    if (nzchar(Sys.which("gifsicle"))) {
-      fichier_tmp <- paste0(fichier_gif, ".opt.gif")
-      system2("gifsicle", c("-O3", "--lossy=30", fichier_gif, "-o", fichier_tmp))
-      if (file.exists(fichier_tmp) && file.size(fichier_tmp) > 0) file.rename(fichier_tmp, fichier_gif)
-    }
+  system2("convert", c("-delay", delai_cs, "-loop", "0", frames, fichier_gif))
+  if (nzchar(Sys.which("gifsicle"))) {
+    fichier_tmp <- paste0(fichier_gif, ".opt.gif")
+    system2("gifsicle", c("-O3", "--lossy=30", fichier_gif, "-o", fichier_tmp))
+    if (file.exists(fichier_tmp) && file.size(fichier_tmp) > 0) file.rename(fichier_tmp, fichier_gif)
   }
-  cat("GIF cree :", fichier_gif, "(", round(file.size(fichier_gif)/1024), "Ko )\n")
-  if (garder_frames) return(dossier)
+  cat("GIF cree (rendu manuel) :", fichier_gif, "(", round(file.size(fichier_gif) / 1024), "Ko )\n")
   unlink(dossier, recursive = TRUE)
   invisible(NULL)
 }
@@ -118,7 +150,7 @@ anim1 <- ggplot(panel, aes(dette_ext_gni, croissance_pib)) +
   ease_aes("cubic-in-out")
 
 assembler_gif(anim1, "figures_pro/fig1_nuage_panel_anim.gif",
-              nframes = 100, fps = 18, width = 1500, height = 1050, res = 200, end_pause = 25)
+              nframes = 100, fps = 20, width = 1500, height = 1050, res = 200, end_pause = 25)
 
 # ============================================================
 # ANIMATION 2 : trajectoires de la dette, tracees progressivement
@@ -139,7 +171,7 @@ anim2 <- ggplot(panel, aes(annee, dette_ext_gni, color = pays, group = pays)) +
   ease_aes("cubic-in-out")
 
 assembler_gif(anim2, "figures_pro/fig2_trajectoires_dette_anim.gif",
-              nframes = 100, fps = 18, width = 1500, height = 1020, res = 200, end_pause = 25)
+              nframes = 100, fps = 20, width = 1500, height = 1020, res = 200, end_pause = 25)
 
 # ============================================================
 # ANIMATION 3 : diagnostics du modele, un pays mis en evidence
@@ -197,52 +229,55 @@ anim3b <- ggplot(qq_frames, aes(x, y)) +
   transition_states(etat, transition_length = 2, state_length = 2) +
   ease_aes("cubic-in-out")
 
-# Assemblage cote a cote des deux animations de diagnostic, image par
-# image (evite de charger les deux GIF entiers en memoire d'un coup)
-dossier_a <- assembler_gif(anim3a, "figures_pro/fig3a_residus_anim.gif",
-                            nframes = 90, fps = 14, width = 1300, height = 1000, res = 190,
-                            end_pause = 15, garder_frames = TRUE)
-dossier_b <- assembler_gif(anim3b, "figures_pro/fig3b_qqplot_anim.gif",
-                            nframes = 90, fps = 14, width = 1300, height = 1000, res = 190,
-                            end_pause = 15, garder_frames = TRUE)
+# On genere d'abord les deux animations completes et autonomes
+# (deja utilisables telles quelles), puis on tente de les combiner
+# cote a cote en une seule image. Si la combinaison echoue (memoire
+# limitee, etc.), les deux GIF separes restent le resultat final :
+# rien n'est perdu.
+assembler_gif(anim3a, "figures_pro/fig3a_residus_anim.gif",
+              nframes = 90, fps = 10, width = 1300, height = 1000, res = 190, end_pause = 15)
+assembler_gif(anim3b, "figures_pro/fig3b_qqplot_anim.gif",
+              nframes = 90, fps = 10, width = 1300, height = 1000, res = 190, end_pause = 15)
 
-frames_a <- sort(list.files(dossier_a, full.names = TRUE))
-frames_b <- sort(list.files(dossier_b, full.names = TRUE))
-n <- min(length(frames_a), length(frames_b))
-
-dossier_combo <- tempfile("frames_combo_")
-dir.create(dossier_combo)
+combinaison_ok <- FALSE
 if (requireNamespace("magick", quietly = TRUE)) {
-  for (i in seq_len(n)) {
-    im_a <- magick::image_read(frames_a[i])
-    im_b <- magick::image_read(frames_b[i])
-    combo <- magick::image_append(c(im_a, im_b))
-    magick::image_write(combo, file.path(dossier_combo, sprintf("combo_%04d.png", i)))
-    rm(im_a, im_b, combo)
-    if (i %% 8 == 0) { gc(full = TRUE) }
-  }
-} else {
-  for (i in seq_len(n)) {
-    system2("convert", c(frames_a[i], frames_b[i], "+append",
-                          file.path(dossier_combo, sprintf("combo_%04d.png", i))))
-  }
-}
-frames_combo <- sort(list.files(dossier_combo, full.names = TRUE))
-if (requireNamespace("gifski", quietly = TRUE)) {
-  gifski::gifski(frames_combo, "figures_pro/fig3_diagnostics_anim.gif", delay = 1 / 14, loop = TRUE)
-} else {
-  system2("convert", c("-delay", "7", "-loop", "0", frames_combo, "figures_pro/fig3_diagnostics_anim.gif"))
-  if (nzchar(Sys.which("gifsicle"))) {
-    system2("gifsicle", c("-O3", "--lossy=30", "figures_pro/fig3_diagnostics_anim.gif",
-                           "-o", "figures_pro/fig3_diagnostics_anim_opt.gif"))
-    if (file.exists("figures_pro/fig3_diagnostics_anim_opt.gif") &&
-        file.size("figures_pro/fig3_diagnostics_anim_opt.gif") > 0) {
-      file.rename("figures_pro/fig3_diagnostics_anim_opt.gif", "figures_pro/fig3_diagnostics_anim.gif")
+  combinaison_ok <- tryCatch({
+    g1 <- magick::image_read("figures_pro/fig3a_residus_anim.gif")
+    g2 <- magick::image_read("figures_pro/fig3b_qqplot_anim.gif")
+    n <- min(length(g1), length(g2))
+    dossier_combo <- normalizePath(tempfile("frames_combo_"), mustWork = FALSE)
+    dir.create(dossier_combo, recursive = TRUE)
+    for (i in seq_len(n)) {
+      combo_i <- magick::image_append(c(g1[i], g2[i]))
+      magick::image_write(combo_i, file.path(dossier_combo, sprintf("combo_%04d.png", i)))
+      rm(combo_i)
+      if (i %% 10 == 0) gc(full = TRUE)
     }
-  }
+    frames_combo <- sort(list.files(dossier_combo, full.names = TRUE))
+    system2("convert", c("-delay", "10", "-loop", "0", frames_combo, "figures_pro/fig3_diagnostics_anim.gif"))
+    if (nzchar(Sys.which("gifsicle"))) {
+      system2("gifsicle", c("-O3", "--lossy=30", "figures_pro/fig3_diagnostics_anim.gif",
+                             "-o", "figures_pro/fig3_diagnostics_anim_opt.gif"))
+      if (file.exists("figures_pro/fig3_diagnostics_anim_opt.gif") &&
+          file.size("figures_pro/fig3_diagnostics_anim_opt.gif") > 0) {
+        file.rename("figures_pro/fig3_diagnostics_anim_opt.gif", "figures_pro/fig3_diagnostics_anim.gif")
+      }
+    }
+    unlink(dossier_combo, recursive = TRUE)
+    file.exists("figures_pro/fig3_diagnostics_anim.gif") && file.size("figures_pro/fig3_diagnostics_anim.gif") > 0
+  }, error = function(e) {
+    message("Combinaison des 2 GIF de diagnostic impossible (", conditionMessage(e), ").\n",
+            "Ce n'est pas bloquant : fig3a_residus_anim.gif et fig3b_qqplot_anim.gif ",
+            "restent disponibles separement et sont deja complets.")
+    FALSE
+  })
 }
-unlink(c(dossier_a, dossier_b, dossier_combo), recursive = TRUE)
-cat("GIF cree : figures_pro/fig3_diagnostics_anim.gif (",
-    round(file.size("figures_pro/fig3_diagnostics_anim.gif")/1024), "Ko )\n")
+
+if (isTRUE(combinaison_ok)) {
+  cat("GIF cree (combine) : figures_pro/fig3_diagnostics_anim.gif (",
+      round(file.size("figures_pro/fig3_diagnostics_anim.gif") / 1024), "Ko )\n")
+} else {
+  cat("Pas de version combinee : utiliser fig3a_residus_anim.gif et fig3b_qqplot_anim.gif separement.\n")
+}
 
 cat("Toutes les animations sont generees dans figures_pro/\n")
