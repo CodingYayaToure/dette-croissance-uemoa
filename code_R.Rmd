@@ -47,7 +47,7 @@ theme_uemoa <- function(base_size = 12) {
 
 # Introduction
 
-*Note : ce script sauvegarde chaque figure statique en PNG haute resolution (320 dpi) dans le dossier `figures/`, avec `ggplot2` (theme et palette de publication scientifique, definis ci-dessus). Ce sont ces memes fichiers qui sont utilises dans le rapport final en LaTeX. Les versions animees (GIF) de ces figures sont generees par un script separe, `generate_animations.R` (utilise `gganimate`), fourni avec ce depot : la generation d'animations est plus lourde et n'est donc pas relancee a chaque knit de ce document. Voir le README du depot pour le detail des deux scripts.*
+*Note : ce script sauvegarde chaque figure statique en PNG haute resolution (320 dpi) dans le dossier `figures/`, avec `ggplot2` (theme et palette de publication scientifique, definis ci-dessus). Ce sont ces memes fichiers qui sont utilises dans le rapport final en LaTeX. Les versions animees (GIF) de ces figures sont generees par un script separe, `generate_animations.R` (ggplot2 pur, sans dependance a gganimate pour plus de portabilite), fourni avec ce depot : la generation d'animations est plus lourde et n'est donc pas relancee a chaque knit de ce document. Voir le README du depot pour le detail des deux scripts.*
 
 Depuis février 2025, le Sénégal traverse une crise des finances publiques majeure : un audit de l'Inspection générale des finances a révélé une dette publique très supérieure à ce qui avait été officiellement déclaré, portant le ratio dette/PIB du secteur public et parapublic à 132 % fin 2024. Le FMI a suspendu son programme de financement, Moody's a dégradé la note souveraine du pays, et le service de la dette absorbe désormais une part croissante du budget de l'État.
 

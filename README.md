@@ -99,7 +99,7 @@ rmarkdown::render("code_R.Rmd")
 ### 2. Figures animées (GIF)
 
 ```r
-install.packages(c("ggplot2", "gganimate", "gifski"))  # gifski recommandé
+install.packages(c("ggplot2", "gifski"))  # gifski recommandé pour l'assemblage GIF
 ```
 ```bash
 Rscript generate_animations.R
